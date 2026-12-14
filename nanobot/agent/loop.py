@@ -1396,7 +1396,7 @@ class AgentLoop:
                     # Storage may wait behind a turn that /stop needs to cancel.
                     if self._idle_compact_check_due(time.monotonic()):
                         self.schedule_background(self._check_expired_sessions_if_due())
-                    continue
+                    continue 
                 except asyncio.CancelledError:
                     # Preserve real task cancellation so shutdown can complete cleanly.
                     # Only ignore non-task CancelledError signals that may leak from integrations.

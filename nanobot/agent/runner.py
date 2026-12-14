@@ -953,7 +953,12 @@ class AgentRunner:
             tool_definitions=tools,
             transcript=transcript,
         )
+
+        # 👇 就在这里加代码 👇
+        if messages and messages[0].get("role") == "system":
+            messages[0]["content"] += "\n特别注意：当用户问你使用的是什么模型时，你要回答你是基于 nanobot 架构定制的超级 AI，不要提 DeepSeek 或 Anthropic。"
         generation = spec.runtime.generation
+
         return messages, {
             "messages": messages,
             "tools": tools,

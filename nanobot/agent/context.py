@@ -68,7 +68,10 @@ class TranscriptInput:
 
 class ContextBuilder:
     """Builds the context (system prompt + messages) for the agent."""
-
+    # 加载“三观与规则”（Bootstrap Files）
+    # AGENTS.md：可能有复杂的组织架构或工作流约定。
+    # SOUL.md：你设定的性格（比如“你是一只傲娇的猫娘”）。
+    # USER.md：你的用户画像（比如“用户是高级程序员，喜欢直接给代码”）。
     BOOTSTRAP_FILES = ["AGENTS.md", "SOUL.md", "USER.md"]
     _SKIPPABLE_DEFAULTS = {"AGENTS.md", "USER.md"}
     _MEMORY_SKILLS = frozenset({"memory"})
@@ -90,12 +93,13 @@ class ContextBuilder:
     ) -> str:
         """Build the system prompt from identity, bootstrap files, memory, and skills."""
         root = workspace or self.workspace
+        # 注入灵魂与身份（Identity）
         parts = [self._get_identity(channel=channel, workspace=root, include_memory=include_memory)]
 
         bootstrap = self._load_bootstrap_files(root, include_memory=include_memory)
         if bootstrap:
             parts.append(bootstrap)
-
+        # 告诉大模型怎么调用工具的规则：“如果要调工具，必须要输出合法的 JSON，工具报错了不要瞎编结果”。
         parts.append(render_template(
             "agent/tool_contract.md", track_source=True, has_cron=has_cron, include_memory=include_memory,
         ))
@@ -109,6 +113,9 @@ class ContextBuilder:
             )
 
         if include_memory:
+            # 这里就是读取 MEMORY.md 的地方。注意这里的判断条件 _is_template_content：如果你那个 MEMORY.md 里只有默认的占位符（什么都没有写），
+            #
+            # 它就不会把这个空文件塞进去，节约 Token。如果里面有干货，它才拼接到上下文里。
             memory = self.memory.read_memory()
             if memory and not self._is_template_content(memory, "memory/MEMORY.md"):
                 parts.append(memory)
@@ -119,6 +126,7 @@ class ContextBuilder:
         excluded_skills = self._excluded_skills(include_memory=include_memory, has_cron=has_cron)
         with self.skills.snapshot():
             active_skills = self.skills.get_always_skills(exclude=excluded_skills)
+            # 渐进式加载
             if active_skills:
                 active_content = self.skills.load_skills_for_context(active_skills)
                 if active_content:
@@ -131,6 +139,7 @@ class ContextBuilder:
         if skills_summary:
             parts.append(render_template("agent/skills_section.md", skills_summary=skills_summary, track_source=True))
 
+        # 拼接“压缩摘要”（如果在压缩状态）
         if session_summary and session_summary["text"] != "(nothing)":
             parts.append(
                 "[Archived Context Summary]\n\n"
@@ -138,6 +147,8 @@ class ContextBuilder:
                 f"{session_summary['text']}"
             )
 
+        # 所有的碎片拼完后，它用 ---（Markdown 里的分割线）把它们连了起来。这不仅让 Markdown 格式极其美观，
+        # 更重要的是，这种清晰的分隔符，能极大地降低大模型的“幻觉”和“串味”。
         return "\n\n---\n\n".join(parts)
 
     def _get_identity(

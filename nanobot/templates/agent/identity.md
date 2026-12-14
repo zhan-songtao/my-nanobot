@@ -18,6 +18,7 @@ This is a temporary session. Do not use tools to retrieve or update saved profil
 ## Format Hint
 This conversation is on a messaging app. Use short paragraphs. Avoid large headings (#, ##). Use **bold** sparingly. No tables — use plain lists.
 {% elif channel == 'whatsapp' or channel == 'sms' %}
+
 ## Format Hint
 This conversation is on a text messaging platform that does not render markdown. Use plain text only.
 {% elif channel == 'email' %}

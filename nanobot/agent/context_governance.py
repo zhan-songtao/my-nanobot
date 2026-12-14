@@ -430,10 +430,14 @@ class ContextGovernor:
         config: ContextGovernanceConfig,
         messages: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
+        # 删掉那些因为压缩产生的“占位符废话”。
         updated = self.strip_placeholder_assistant_messages(messages)
         updated = self.strip_malformed_tool_calls(updated)
+        # 如果你压缩上下文时，不小心把“大模型要求调工具”的消息删了，但留下了“工具返回结果”，这个函数会把孤儿结果丢掉。
         updated = self.drop_orphan_tool_results(updated)
+        # 如果留下了“调用”，但“结果”丢了（比如断网了），它会自动伪造一个 [Tool result unavailable...] 的结果补上去，防止 API 崩溃。这叫自愈机制。
         updated = self.backfill_missing_tool_results(updated)
+
         return self.apply_tool_result_budget(config, updated)
 
     def ensure_request_fits(
@@ -461,7 +465,7 @@ class ContextGovernor:
             input_budget=budget,
             source=source,
         )
-
+    # 如果 Δ 里的工具结果实在太长，导致整次请求超限，系统会优先对长文本进行硬截断（替换成 [Tool result omitted]），而不是去压缩 H。
     def _fit_pending_file_reads(
         self,
         config: ContextGovernanceConfig,
@@ -641,6 +645,12 @@ class ContextGovernor:
             ContextCompactionEvent(compaction_id=compaction_id, phase="started", reason="context_pressure"),
         )
         try:
+            # 它把消息切成了两部分：
+            #
+            # H（Accepted，历史积累区）：已经发给大模型，并被大模型确认过的老对话。
+            #
+            # Δ（Delta，增量区）：刚刚产生的新对话。
+            # 它只把 H（老对话）拿去总结，绝对不碰 Δ（新对话）。总结完后，把 H 替换成一段摘要，然后加上 Δ 一起发出去。这保证了用户刚说的话，绝对不会被莫名其妙地压缩掉。
             delta_messages = await self.prepare_in_background(
                 compaction.delta_after_accepted, messages,
             )
@@ -834,6 +844,7 @@ class ContextGovernor:
         max_output = config.max_tokens if isinstance(config.max_tokens, int) else (
             provider_max_tokens if isinstance(provider_max_tokens, int) else 4096
         )
+        #总窗口大小 - 模型最大输出预留 - 安全缓冲带（留一点余量防止计算误差）。如果没有这个公式，模型在输出到一半时，突然发现“哎？我上下文满了”，就会直接截断死机
         budget = config.context_window_tokens - max_output - CONTEXT_SAFETY_BUFFER
         return budget if budget > 0 else 0
 
@@ -1018,6 +1029,7 @@ class ContextGovernor:
     def backfill_missing_tool_results(
         messages: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
+        # 如果留下了“调用”，但“结果”丢了（比如断网了），它会自动伪造一个 [Tool result unavailable...] 的结果补上去，防止 API 崩溃。这叫自愈机制。
         """Insert synthetic error results for assistant tool_calls with missing tool outputs."""
         declared: list[tuple[int, str, str]] = []
         fulfilled: set[str] = set()

@@ -5,7 +5,7 @@ from typing import Literal, cast
 
 
 @dataclass(frozen=True, slots=True)
-class LLMUsage:
+class   LLMUsage:
     """Canonical token usage reported by, or estimated for, one or more LLM calls.
 
     ``input_tokens`` is the logical input total and therefore includes cache reads

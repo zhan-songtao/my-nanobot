@@ -189,6 +189,9 @@ class AgentDefaults(Base):
     temperature: float = 0.1
     fallback_models: list[FallbackCandidate] = Field(default_factory=list)
     max_tool_iterations: int = 200
+    # 默认最大子agent并发数是4
+    # ge=1：这是 Pydantic 的校验（Greater than or Equal）。意思是，你可以把并发改成 1，但你绝对不能填 0 或者负数
+    # 如果你在 JSON 里手滑写了 -1，程序启动时就会直接报错，防止系统发生严重的逻辑崩溃。
     max_concurrent_subagents: int = Field(default=4, ge=1)
     max_tool_result_chars: int = 16_000
     provider_retry_mode: Literal["standard", "persistent"] = "standard"
